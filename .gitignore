@@ -11,3 +11,8 @@ Thumbs.db
 # Frontend (Phase 3+)
 node_modules/
 dist/
+
+# Signing keys (never commit private keys)
+app/~/
+*.key
+*.key.pub
