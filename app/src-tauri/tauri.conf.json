@@ -45,7 +45,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzN0YwMjc1NDgzNTk1OEEKUldTS2xUVklkUUovVTRZSGJid3FUVHc3Vzl2Z1ZWejUxQkF6Q0NoZ3pJdVhMQTJpNjJHTDRuUVgK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhFQkJFQ0E1MTBENDAyOEYKUldTUEF0UVFwZXk3anJGTXhRTTkxSWp1Z1FOc3JORmExTXpwNTR5YkZ4L21lcG5QQk9UcFBHeEEK",
       "endpoints": [
         "https://github.com/orcecso/freeplay/releases/latest/download/latest.json"
       ]
