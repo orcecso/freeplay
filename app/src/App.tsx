@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
+import { check } from "@tauri-apps/plugin-updater";
 import { api, SessionStatus } from "./api";
+import { AppUpdaterModal, AppUpdateStatus } from "./components/AppUpdaterModal";
 import { LibraryView } from "./components/LibraryView";
 import { BrowseView } from "./components/BrowseView";
 import { ReposView } from "./components/ReposView";
@@ -32,6 +35,9 @@ export default function App() {
   const [session, setSession] = useState<SessionStatus>({ attached: false, alive: false });
   const [updateCount, setUpdateCount] = useState(0);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("");
+  const [appUpdateStatus, setAppUpdateStatus] = useState<AppUpdateStatus>({ state: "idle" });
+  const [updaterModalOpen, setUpdaterModalOpen] = useState(false);
 
   const gamepadConnected = useGamepadNav({
     onPrevTab: () => {
@@ -77,9 +83,39 @@ export default function App() {
     }
   };
 
+  const checkAppUpdate = async (openModal: boolean) => {
+    if (openModal) {
+      setUpdaterModalOpen(true);
+    }
+    setAppUpdateStatus({ state: "checking" });
+    try {
+      const currentVersion = appVersion || (await getVersion().catch(() => "0.3.0"));
+      if (!appVersion) setAppVersion(currentVersion);
+      const update = await check();
+      if (update) {
+        setAppUpdateStatus({ state: "available", currentVersion, update });
+      } else {
+        setAppUpdateStatus({ state: "up-to-date", currentVersion });
+      }
+    } catch (err) {
+      if (openModal) {
+        setAppUpdateStatus({
+          state: "error",
+          message: err instanceof Error ? err.message : String(err),
+        });
+      } else {
+        setAppUpdateStatus({ state: "idle" });
+      }
+    }
+  };
+
   useEffect(() => {
     refreshStatus();
     refreshUpdates();
+    getVersion()
+      .then((v) => setAppVersion(v))
+      .catch(() => {});
+    checkAppUpdate(false);
     const timer = setInterval(refreshStatus, 2500);
     let unlistenClose: (() => void) | undefined;
     listen("app-close-requested", () => {
@@ -168,6 +204,30 @@ export default function App() {
 
         <div className="sidebar-footer">
           <button
+            className={`sidebar-update-btn ${appUpdateStatus.state === "available" ? "has-update" : ""}`}
+            onClick={() => {
+              if (appUpdateStatus.state === "available" || appUpdateStatus.state === "installed") {
+                setUpdaterModalOpen(true);
+              } else {
+                checkAppUpdate(true);
+              }
+            }}
+            title="Check for FreePlay app updates"
+          >
+            <span>
+              {appUpdateStatus.state === "checking"
+                ? "Checking for Updates…"
+                : appUpdateStatus.state === "available"
+                  ? `Update Available (v${appUpdateStatus.update.version})`
+                  : appUpdateStatus.state === "installed"
+                    ? "Restart to Apply Update"
+                    : appVersion
+                      ? `Check for Updates (v${appVersion})`
+                      : "Check for Updates"}
+            </span>
+          </button>
+
+          <button
             className="sidebar-coffee-btn"
             onClick={() => api.openExternalUrl(BUY_ME_A_COFFEE_URL)}
             title="Support FreePlay on Buy Me a Coffee"
@@ -228,6 +288,15 @@ export default function App() {
           />
         )}
       </main>
+
+      {updaterModalOpen && (
+        <AppUpdaterModal
+          status={appUpdateStatus}
+          onCheckAgain={() => checkAppUpdate(true)}
+          onStatusChange={setAppUpdateStatus}
+          onClose={() => setUpdaterModalOpen(false)}
+        />
+      )}
 
       {confirmCloseOpen && (
         <div className="modal-backdrop" onClick={() => setConfirmCloseOpen(false)}>

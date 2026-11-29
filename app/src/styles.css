@@ -90,6 +90,47 @@ body {
   gap: 8px;
 }
 
+.sidebar-update-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.sidebar-update-btn:hover {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.sidebar-update-btn.has-update {
+  border-color: var(--accent);
+  background: rgba(91, 140, 255, 0.16);
+  color: #ffffff;
+}
+
+.update-notes {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--text-muted);
+}
+
 .sidebar-coffee-btn {
   width: 100%;
   display: flex;

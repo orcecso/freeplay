@@ -42,6 +42,9 @@ jobs:
 
       - name: Build Tauri Windows bundle
         working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build -- --bundles msi,nsis
 
       - name: Stage Windows release artifacts
@@ -54,7 +57,7 @@ jobs:
             Where-Object { Test-Path $_ }
 
           $files = foreach ($d in $bundleDirs) {
-            Get-ChildItem -Path $d -Recurse -File | Where-Object { $_.Extension -in @(".exe", ".msi") }
+            Get-ChildItem -Path $d -Recurse -File | Where-Object { $_.Extension -in @(".exe", ".msi", ".sig") }
           }
 
           foreach ($f in $files) {
@@ -123,6 +126,8 @@ jobs:
         working-directory: app
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build -- --bundles appimage,deb
 
       - name: Stage Linux & Steam Deck release artifacts
@@ -134,7 +139,7 @@ jobs:
 
           for d in target/release/bundle app/src-tauri/target/release/bundle; do
             if [ -d "$d" ]; then
-              find "$d" -type f \( -name "*.AppImage" -o -name "*.deb" \) -exec cp -f {} "$outDir/" \;
+              find "$d" -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" -o -name "*.deb" \) -exec cp -f {} "$outDir/" \;
             fi
           done
 
@@ -181,6 +186,60 @@ jobs:
         with:
           name: freeplay-linux
           path: release-artifacts
+
+      - name: Generate Tauri updater latest.json
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import datetime, glob, json, os, urllib.parse
+
+          tag = os.environ["TAG"]
+          version = tag.lstrip("v")
+          repo = os.environ["REPO"]
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          platforms = {}
+
+          # Prefer NSIS installer for Windows, fall back to MSI
+          win_sigs = sorted(glob.glob("release-artifacts/*-setup.exe.sig")) or sorted(glob.glob("release-artifacts/*.msi.sig"))
+          if win_sigs:
+              sig_path = win_sigs[0]
+              asset_name = os.path.basename(sig_path[:-4])
+              with open(sig_path, "r", encoding="utf-8") as f:
+                  sig = f.read().strip()
+              platforms["windows-x86_64"] = {
+                  "signature": sig,
+                  "url": f"{base_url}/{urllib.parse.quote(asset_name)}",
+              }
+
+          linux_sigs = sorted(glob.glob("release-artifacts/*.AppImage.sig"))
+          if linux_sigs:
+              sig_path = linux_sigs[0]
+              asset_name = os.path.basename(sig_path[:-4])
+              with open(sig_path, "r", encoding="utf-8") as f:
+                  sig = f.read().strip()
+              platforms["linux-x86_64"] = {
+                  "signature": sig,
+                  "url": f"{base_url}/{urllib.parse.quote(asset_name)}",
+              }
+
+          if platforms:
+              manifest = {
+                  "version": version,
+                  "notes": f"FreePlay {tag}",
+                  "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "platforms": platforms,
+              }
+              with open("release-artifacts/latest.json", "w", encoding="utf-8") as f:
+                  json.dump(manifest, f, indent=2)
+              print("Generated latest.json:")
+              print(json.dumps(manifest, indent=2))
+          else:
+              print("No .sig files found; skipping latest.json generation.")
+          PY
 
       - name: Generate unified SHA-256 checksums
         shell: bash
