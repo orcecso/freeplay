@@ -44,7 +44,7 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
       onSessionChange(s);
       setMessage({
         kind: "success",
-        text: `Attached to ${s.process_name} (PID ${s.pid}).`,
+        text: `Attached to ${s.process_name} (PID ${s.pid}). Controls armed.`,
       });
     } catch (e) {
       setMessage({ kind: "error", text: String(e) });
@@ -58,7 +58,7 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
       onSessionChange(s);
       setMessage({
         kind: "success",
-        text: `Attached to ${s.process_name} (PID ${s.pid}).`,
+        text: `Attached to ${s.process_name} (PID ${s.pid}). Controls armed.`,
       });
     } catch (e) {
       setMessage({ kind: "error", text: String(e) });
@@ -84,7 +84,7 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
   const handleWrite = async (entry: TrainerEntry) => {
     const num = Number(values[entry.id]);
     if (Number.isNaN(num)) {
-      setMessage({ kind: "error", text: `${entry.label}: enter a valid number.` });
+      setMessage({ kind: "error", text: `${entry.label}: enter a valid numeric value.` });
       return;
     }
     try {
@@ -184,7 +184,11 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
   };
 
   if (!manifest) {
-    return <div className="muted">Loading trainer...</div>;
+    return (
+      <div className="panel">
+        <div className="muted">Loading trainer manifest…</div>
+      </div>
+    );
   }
 
   const valueEntries = manifest.entries.filter((e) => e.kind === "value");
@@ -202,51 +206,89 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
     return null;
   })();
 
+  // Group entries cleanly by category while preserving manifest order
+  const groups: { category: string; items: TrainerEntry[] }[] = [];
+  for (const entry of manifest.entries) {
+    const cat = entry.category?.trim() || "Controls";
+    const existing = groups.find((g) => g.category === cat);
+    if (existing) {
+      existing.items.push(entry);
+    } else {
+      groups.push({ category: cat, items: [entry] });
+    }
+  }
+
+  const activeCount =
+    Object.values(patches).filter(Boolean).length + Object.values(frozen).filter(Boolean).length;
+
   return (
-    <div>
+    <>
       <div className="header-row">
-        <div>
-          <div className="row" style={{ marginBottom: 6 }}>
-            <button className="btn btn-secondary" onClick={onBack}>
+        <div className="header-title-group">
+          <div className="row-wrap">
+            <button type="button" className="btn btn-secondary" onClick={onBack}>
               ← Library
             </button>
             <h1>{manifest.game.title}</h1>
-            <span className="badge">v{manifest.version}</span>
+            {isAttachedToThis ? (
+              <span className="tag tag-live">
+                LIVE · PID {session.pid}
+              </span>
+            ) : (
+              <span className="tag">Detached</span>
+            )}
+            {activeCount > 0 && (
+              <span className="tag tag-accent">{activeCount} active</span>
+            )}
           </div>
-          <div className="muted">
-            Targets: <code>{manifest.game.processes.join(", ")}</code> · {manifest.game.pointer_width}
-            -bit · Author: {manifest.author}
+          <div className="meta-line">
+            <code>{manifest.game.processes.join(", ")}</code>
+            <span className="meta-sep">·</span>
+            <span>{manifest.game.pointer_width}-bit</span>
+            <span className="meta-sep">·</span>
+            <span className="mono">v{manifest.version}</span>
+            <span className="meta-sep">·</span>
+            <span>by {manifest.author}</span>
           </div>
         </div>
-        <div className="row">
+
+        <div className="row-wrap">
           {selectedIds.length >= 2 ? (
-            <button className="btn btn-secondary" onClick={() => handleCombine(selectedIds)}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => handleCombine(selectedIds)}
+            >
               Combine Selected ({selectedIds.length})
             </button>
           ) : (
             combinableGroup && (
               <button
+                type="button"
                 className="btn btn-secondary"
                 onClick={() => handleCombine(combinableGroup)}
-                title="Combine entries with the same value type into one linked entry"
               >
-                Combine as 1 ({combinableGroup.length})
+                Combine Same Type ({combinableGroup.length})
               </button>
             )
           )}
-          <button className="btn btn-secondary" onClick={handleExportCt}>
+          <button type="button" className="btn btn-secondary" onClick={handleExportCt}>
             Export .CT
           </button>
           {isAttachedToThis ? (
-            <button className="btn btn-danger" onClick={handleDetach}>
-              Detach
+            <button type="button" className="btn btn-danger" onClick={handleDetach}>
+              Detach Process
             </button>
           ) : (
             <>
-              <button className="btn btn-secondary" onClick={() => setPickerOpen(true)}>
-                Pick Process...
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setPickerOpen(true)}
+              >
+                Pick Process…
               </button>
-              <button className="btn" onClick={handleAttach}>
+              <button type="button" className="btn" onClick={handleAttach}>
                 Attach to Game
               </button>
             </>
@@ -254,136 +296,211 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
         </div>
       </div>
 
+      {!isAttachedToThis && (
+        <div className="banner">
+          Attach to <code>{manifest.game.processes[0] ?? "your game"}</code> (or click{" "}
+          <strong>Pick Process…</strong>) to arm patches and edit live memory values.
+        </div>
+      )}
+
       {message && <div className={`banner ${message.kind}`}>{message.text}</div>}
 
       {exportedXml && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <div className="card-title">Exported Cheat Engine (.CT) XML</div>
-            <button className="btn btn-secondary" onClick={() => setExportedXml(null)}>
+        <div className="panel">
+          <div className="panel-header">
+            <h2>Exported Cheat Engine (.CT) XML</h2>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setExportedXml(null)}
+            >
               Close
             </button>
           </div>
-          <textarea className="textarea" readOnly value={exportedXml} />
+          <label htmlFor="exported-ct-xml" className="visually-hidden">
+            Exported Cheat Engine XML
+          </label>
+          <textarea id="exported-ct-xml" className="textarea" readOnly value={exportedXml} />
         </div>
       )}
 
       {manifest.entries.length === 0 ? (
-        <div className="card">
-          <div className="card-title">No declarative entries in this trainer</div>
+        <div className="empty-state">
+          <div className="empty-state-title">No declarative entries in this trainer</div>
           <div className="muted">
-            If you imported a Cheat Engine <code>.CT</code> file, its options likely use{" "}
-            <strong>Auto Assembler scripts</strong> or script-defined symbols (e.g.{" "}
-            <code>[pPlayer]+10</code>), which are skipped during declarative import.
+            This <code>.CT</code> table likely relies on Lua or unsupported symbol scripts that
+            were skipped for safety during import.
           </div>
         </div>
       ) : (
-        manifest.entries.map((entry) => (
-        <div className="entry-row" key={entry.id}>
-          <div>
-            <div className="row">
-              {entry.kind === "value" && valueEntries.length >= 2 && (
-                <input
-                  type="checkbox"
-                  checked={selectedIds.includes(entry.id)}
-                  onChange={() => toggleSelect(entry.id)}
-                  title="Select to combine with other entries of the same type"
-                />
-              )}
-              {editingEntryId === entry.id ? (
-                <input
-                  className="input editable-label-input"
-                  autoFocus
-                  value={editingLabel}
-                  onChange={(e) => setEditingLabel(e.target.value)}
-                  onBlur={() => commitRename(entry)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.currentTarget.blur();
-                    } else if (e.key === "Escape") {
-                      cancelEditing();
-                    }
-                  }}
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="editable-label-btn"
-                  title="Click to rename"
-                  onClick={() => startEditing(entry)}
-                >
-                  <strong>{entry.label}</strong>
-                  <span className="editable-label-hint" aria-hidden="true">
-                    ✎
-                  </span>
-                </button>
-              )}
-              {entry.category && <span className="badge">{entry.category}</span>}
-              {entry.hotkey && <span className="badge badge-warning">{entry.hotkey}</span>}
-              <span className="muted">
-                {entry.kind === "value"
-                  ? entry.value_type
-                  : entry.kind === "auto_assembler"
-                  ? "AA Script"
-                  : "AoB Patch"}
-              </span>
-              {entry.kind === "value" &&
-                entry.extra_addresses &&
-                entry.extra_addresses.length > 0 && (
-                  <span
-                    className="badge badge-success"
-                    title="Writes and freezes all linked addresses together"
-                  >
-                    {1 + entry.extra_addresses.length} linked
-                  </span>
-                )}
+        groups.map((group) => (
+          <section className="list-surface" key={group.category} aria-label={group.category}>
+            <div className="list-group-header">
+              <span>{group.category}</span>
+              <span className="mono">{group.items.length}</span>
             </div>
-            {entry.description && <div className="muted">{entry.description}</div>}
-          </div>
 
-          {entry.kind === "value" ? (
-            <div className="row">
-              <input
-                className="input"
-                style={{ width: 120 }}
-                placeholder="Value"
-                value={values[entry.id] ?? ""}
-                onChange={(e) => setValues((prev) => ({ ...prev, [entry.id]: e.target.value }))}
-                disabled={!isAttachedToThis}
-              />
-              <button
-                className="btn btn-secondary"
-                disabled={!isAttachedToThis}
-                onClick={() => handleRead(entry)}
-              >
-                Read
-              </button>
-              <button
-                className="btn"
-                disabled={!isAttachedToThis}
-                onClick={() => handleWrite(entry)}
-              >
-                Set
-              </button>
-              <button
-                className={frozen[entry.id] ? "btn btn-danger" : "btn btn-secondary"}
-                disabled={!isAttachedToThis}
-                onClick={() => handleFreezeToggle(entry)}
-              >
-                {frozen[entry.id] ? "Unfreeze" : "Freeze"}
-              </button>
-            </div>
-          ) : (
-            <button
-              className={patches[entry.id] ? "btn btn-danger" : "btn"}
-              disabled={!isAttachedToThis}
-              onClick={() => handlePatchToggle(entry)}
-            >
-              {patches[entry.id] ? "Disable Patch" : "Enable Patch"}
-            </button>
-          )}
-        </div>
-      ))
+            {group.items.map((entry) => {
+              const isPatchArmed = Boolean(patches[entry.id]);
+              const isValueFrozen = Boolean(frozen[entry.id]);
+              return (
+                <div
+                  className={`list-row ${isPatchArmed ? "is-armed" : isValueFrozen ? "is-frozen" : ""}`}
+                  key={entry.id}
+                >
+                  <div className="list-row-main">
+                    <div className="list-row-title">
+                      {entry.kind === "value" && valueEntries.length >= 2 && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${entry.label} to combine`}
+                          checked={selectedIds.includes(entry.id)}
+                          onChange={() => toggleSelect(entry.id)}
+                        />
+                      )}
+
+                      {entry.hotkey && <kbd title="Trainer hotkey">{entry.hotkey}</kbd>}
+
+                      {editingEntryId === entry.id ? (
+                        <>
+                          <label htmlFor={`rename-${entry.id}`} className="visually-hidden">
+                            Rename {entry.label}
+                          </label>
+                          <input
+                            id={`rename-${entry.id}`}
+                            className="input editable-label-input"
+                            autoFocus
+                            value={editingLabel}
+                            onChange={(e) => setEditingLabel(e.target.value)}
+                            onBlur={() => commitRename(entry)}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing) return;
+                              if (e.key === "Enter") {
+                                e.currentTarget.blur();
+                              } else if (e.key === "Escape") {
+                                cancelEditing();
+                              }
+                            }}
+                          />
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="editable-label-btn"
+                          aria-label={`Rename ${entry.label}`}
+                          onClick={() => startEditing(entry)}
+                        >
+                          <span>{entry.label}</span>
+                          <svg
+                            className="rename-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                          </svg>
+                        </button>
+                      )}
+
+                      <span className="tag">
+                        {entry.kind === "value"
+                          ? entry.value_type
+                          : entry.kind === "auto_assembler"
+                            ? "x64 AA"
+                            : "AoB"}
+                      </span>
+
+                      {entry.kind === "value" &&
+                        entry.extra_addresses &&
+                        entry.extra_addresses.length > 0 && (
+                          <span className="tag tag-live">
+                            {1 + entry.extra_addresses.length} linked
+                          </span>
+                        )}
+                    </div>
+
+                    {entry.description &&
+                      !/^(x64 Auto Assembler script|Extracted declarative AoB)/i.test(
+                        entry.description
+                      ) && (
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          {entry.description}
+                        </div>
+                      )}
+                  </div>
+
+                  {entry.kind === "value" ? (
+                    <div className="list-row-actions">
+                      <label htmlFor={`val-${entry.id}`} className="visually-hidden">
+                        Value for {entry.label}
+                      </label>
+                      <input
+                        id={`val-${entry.id}`}
+                        className="input mono-input"
+                        style={{ width: 116 }}
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={values[entry.id] ?? ""}
+                        onChange={(e) =>
+                          setValues((prev) => ({ ...prev, [entry.id]: e.target.value }))
+                        }
+                        disabled={!isAttachedToThis}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={!isAttachedToThis}
+                        onClick={() => handleRead(entry)}
+                      >
+                        Read
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={!isAttachedToThis}
+                        onClick={() => handleWrite(entry)}
+                      >
+                        Write
+                      </button>
+                      <button
+                        type="button"
+                        className="arm-switch freeze-mode"
+                        aria-pressed={isValueFrozen}
+                        disabled={!isAttachedToThis}
+                        onClick={() => handleFreezeToggle(entry)}
+                      >
+                        <span className="arm-track" aria-hidden="true">
+                          <span className="arm-thumb" />
+                        </span>
+                        <span>{isValueFrozen ? "Frozen" : "Freeze"}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="list-row-actions">
+                      <button
+                        type="button"
+                        className="arm-switch"
+                        aria-pressed={isPatchArmed}
+                        disabled={!isAttachedToThis}
+                        onClick={() => handlePatchToggle(entry)}
+                      >
+                        <span className="arm-track" aria-hidden="true">
+                          <span className="arm-thumb" />
+                        </span>
+                        <span>{isPatchArmed ? "Armed" : "Off"}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        ))
       )}
 
       <ProcessPickerModal
@@ -391,6 +508,6 @@ export function TrainerDetail({ trainerId, session, onSessionChange, onBack }: P
         onClose={() => setPickerOpen(false)}
         onSelect={handleAttachPicked}
       />
-    </div>
+    </>
   );
 }

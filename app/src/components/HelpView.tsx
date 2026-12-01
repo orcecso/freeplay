@@ -32,12 +32,12 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: "How do I install trainers from a community repository?",
     answer:
-      "Open the Repositories tab and add a repository's index.json URL (both https:// and local file:/// URLs are supported). Then switch to Browse Repos, search for your game, and click Install. Installed trainers appear in your Library.",
+      "Open Repositories and add a repository's index.json URL (both https:// and local file:/// URLs are supported). Then switch to Browse Catalog, search for your game, and click Install. Installed trainers appear in Library.",
   },
   {
     question: "Can I use my existing Cheat Engine (.CT) tables?",
     answer:
-      "Yes! Open the Import / Export .CT tab to convert Cheat Engine XML (.CT) tables into FreePlay trainer manifests, or export your FreePlay trainers back to .CT format.",
+      "Yes! Open Import .CT to convert Cheat Engine XML (.CT) tables into FreePlay trainer manifests, or export your FreePlay trainers back to .CT format.",
   },
   {
     question: "How does the Value Scanner work?",
@@ -45,14 +45,9 @@ const FAQ_ITEMS: FaqItem[] = [
       "Open Value Scanner, pick a running single-player game process, and run a First Scan for a value you see in-game (like health, gold, or ammo). Change the value in-game, then run Next Scan (Exact, Increased, Decreased, Changed, or Unchanged) until you narrow down the address. You can edit values directly or capture and export your findings as a reusable trainer.",
   },
   {
-    question: "Why did Next Scan return 0 hits? Which Value Type should I use?",
+    question: "Why did Next Scan return 0 hits? Which Data Type should I use?",
     answer:
-      "4 Bytes (i32) is the default because it is fast and matches most classic games. However, many modern indie games (Unity, Godot, GameMaker, etc.) store currency, health, or timers as Float (f32) or Double (f64) — sometimes with hidden decimals. If your current Value Type drops to 0 hits on Next Scan, click Reset, switch Value Type to All (4 Bytes + Float + Double), and scan again.",
-  },
-  {
-    question: "How can I support FreePlay development?",
-    answer:
-      "FreePlay is free and open-source. If it saves you time or makes your single-player gaming more fun, you can support ongoing development by buying a coffee at buymeacoffee.com/orcecso, sharing the project, or contributing community trainers!",
+      "4 Bytes (i32) is the default because it is fast and matches most classic games. However, many modern indie games (Unity, Godot, GameMaker, etc.) store currency, health, or timers as Float (f32) or Double (f64) — sometimes with hidden decimals. If your current Data Type drops to 0 hits on Next Scan, click Reset, switch Data Type to All (i32 + f32 + f64), and scan again.",
   },
 ];
 
@@ -76,50 +71,26 @@ export function HelpView() {
 
   return (
     <div className="help-view">
-      <div className="page-header">
-        <div>
-          <h1>Guide &amp; FAQ</h1>
-          <p className="muted">Quick-start README, safety policy, and frequently asked questions.</p>
+      <div className="header-row">
+        <div className="header-title-group">
+          <h1>Guide &amp; Safety FAQ</h1>
+          <div className="muted">
+            Workflow reference, Linux / Steam Deck permissions, and single-player safety rules.
+          </div>
         </div>
       </div>
 
-      {/* Highlighted Buy Me a Coffee Support Card */}
-      <section className="coffee-hero">
-        <div className="coffee-hero-content">
-          <div className="coffee-badge">Support the Project</div>
-          <h2>Enjoying FreePlay? Buy Me a Coffee!</h2>
-          <p>
-            FreePlay is completely free and open-source — no paywalls, no subscriptions. If you love
-            using it, consider fueling future updates, new features, and maintenance with a coffee.
-          </p>
-          <div className="coffee-actions">
-            <button className="btn-coffee" onClick={handleOpenCoffee}>
-              <span aria-hidden="true">☕</span> Buy Me a Coffee
-            </button>
-            <button className="btn-secondary" onClick={handleCopyLink}>
-              {copied ? "Link Copied!" : "Copy Support Link"}
-            </button>
-          </div>
-          <div className="coffee-url">{BUY_ME_A_COFFEE_URL}</div>
-        </div>
-      </section>
-
-      {/* README / Quick Start */}
-      <section className="card help-section">
-        <h2>Quick-Start README</h2>
-        <p className="muted">
-          FreePlay is an open-source, single-player game trainer platform built around a community
-          repository model.
-        </p>
-
+      {/* Core workflow first — user documentation leads before support ask */}
+      <section className="panel" aria-label="Quick-Start Workflow">
+        <h2>Workflow</h2>
         <div className="guide-grid">
           <div className="guide-step">
             <span className="step-num">1</span>
             <div>
-              <strong>Library</strong>
+              <strong>Library &amp; Attach</strong>
               <p className="muted">
-                View your installed trainers, attach to a running single-player game, and toggle
-                cheats or freeze values live.
+                Open an installed trainer, attach to your running game, and arm patches or freeze
+                values live.
               </p>
             </div>
           </div>
@@ -129,8 +100,8 @@ export function HelpView() {
             <div>
               <strong>Value Scanner</strong>
               <p className="muted">
-                Scan memory for health, currency, or stats on the fly, modify them directly, and
-                export your own trainer manifest.
+                Scan process memory for health, currency, or stats, test writes in-game, and save a
+                reusable trainer.
               </p>
             </div>
           </div>
@@ -138,10 +109,10 @@ export function HelpView() {
           <div className="guide-step">
             <span className="step-num">3</span>
             <div>
-              <strong>Repositories &amp; Browse</strong>
+              <strong>Community Catalog</strong>
               <p className="muted">
-                Add community repository <code>index.json</code> feeds in Repositories, then browse
-                and install SHA-256 verified trainers.
+                Add GitHub <code>index.json</code> feeds in Repositories, then install SHA-256
+                verified trainers.
               </p>
             </div>
           </div>
@@ -151,52 +122,73 @@ export function HelpView() {
             <div>
               <strong>Import / Export .CT</strong>
               <p className="muted">
-                Bring in existing Cheat Engine <code>.CT</code> tables or export your FreePlay
-                trainers to share with others.
+                Import existing Cheat Engine <code>.CT</code> XML tables or export your discoveries
+                to share.
               </p>
             </div>
           </div>
         </div>
 
         <div className="policy-box">
-          <strong>Scope &amp; Safety Policy</strong>
+          <strong>Single-Player Safety Guard</strong>
           <ul>
             <li>
-              Strictly for <strong>offline, single-player games</strong> only.
+              Built strictly for <strong>offline, single-player games</strong>.
             </li>
             <li>
-              <strong>No anti-cheat or DRM bypasses:</strong> uses standard user-mode OS APIs
-              (Windows &amp; Linux/SteamOS) and automatically refuses to attach when anti-cheat
-              software is detected.
+              <strong>User-mode APIs only:</strong> uses standard Win32 and Linux{" "}
+              <code>/proc</code> memory APIs and refuses to attach when anti-cheat modules are
+              present.
             </li>
             <li>
-              <strong>No multiplayer or DLC unlocking:</strong> do not use or publish trainers for
-              online games, paid DLC, or real-money currencies.
+              <strong>Zero Lua execution:</strong> imported <code>.CT</code> tables strip{" "}
+              <code>&lt;LuaScript&gt;</code> blocks automatically.
             </li>
           </ul>
         </div>
       </section>
 
-      {/* FAQ Accordion */}
-      <section className="card help-section">
+      <section className="panel" aria-label="Frequently Asked Questions">
         <h2>Frequently Asked Questions</h2>
         <div className="faq-list">
           {FAQ_ITEMS.map((item, idx) => {
             const isOpen = openIndex === idx;
             return (
-              <div key={item.question} className={`faq-item ${isOpen ? "open" : ""}`}>
+              <div key={item.question} className="faq-item">
                 <button
+                  type="button"
                   className="faq-question"
                   onClick={() => setOpenIndex(isOpen ? null : idx)}
                   aria-expanded={isOpen}
                 >
                   <span>{item.question}</span>
-                  <span className="faq-chevron">{isOpen ? "−" : "+"}</span>
+                  <span className="faq-chevron" aria-hidden="true">
+                    {isOpen ? "−" : "+"}
+                  </span>
                 </button>
                 {isOpen && <div className="faq-answer">{item.answer}</div>}
               </div>
             );
           })}
+        </div>
+      </section>
+
+      <section className="support-strip" aria-label="Support FreePlay">
+        <div>
+          <strong>Support Open-Source Development</strong>
+          <div className="muted">
+            FreePlay has zero paywalls, ads, or subscriptions. Contributions help fund Linux &amp;
+            handheld hardware testing.
+          </div>
+          <code style={{ fontSize: 12, color: "var(--text-dim)" }}>{BUY_ME_A_COFFEE_URL}</code>
+        </div>
+        <div className="row-wrap">
+          <button type="button" className="btn btn-secondary" onClick={handleOpenCoffee}>
+            Buy Me a Coffee
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={handleCopyLink}>
+            {copied ? "Copied URL" : "Copy Link"}
+          </button>
         </div>
       </section>
     </div>

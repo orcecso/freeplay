@@ -4,6 +4,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { api, SessionStatus } from "./api";
 import { AppUpdaterModal, AppUpdateStatus } from "./components/AppUpdaterModal";
+import { ModalDialog } from "./components/ModalDialog";
 import { LibraryView } from "./components/LibraryView";
 import { BrowseView } from "./components/BrowseView";
 import { ReposView } from "./components/ReposView";
@@ -41,22 +42,22 @@ export default function App() {
 
   const gamepadConnected = useGamepadNav({
     onPrevTab: () => {
-      if (document.querySelector(".modal-backdrop")) return;
+      if (document.querySelector("dialog[open]")) return;
       setSelectedTrainerId(null);
       setTab((cur) => TABS[(TABS.indexOf(cur) - 1 + TABS.length) % TABS.length]);
     },
     onNextTab: () => {
-      if (document.querySelector(".modal-backdrop")) return;
+      if (document.querySelector("dialog[open]")) return;
       setSelectedTrainerId(null);
       setTab((cur) => TABS[(TABS.indexOf(cur) + 1) % TABS.length]);
     },
     onBack: () => {
-      if (confirmCloseOpen) {
-        setConfirmCloseOpen(false);
-        return;
-      }
-      if (document.querySelector(".modal-backdrop")) {
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      const openDialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (openDialog) {
+        const cancelEv = new Event("cancel", { cancelable: true });
+        if (openDialog.dispatchEvent(cancelEv)) {
+          openDialog.close();
+        }
         return;
       }
       if (selectedTrainerId) {
@@ -89,7 +90,7 @@ export default function App() {
     }
     setAppUpdateStatus({ state: "checking" });
     try {
-      const currentVersion = appVersion || (await getVersion().catch(() => "0.3.0"));
+      const currentVersion = appVersion || (await getVersion().catch(() => "0.3.2"));
       if (!appVersion) setAppVersion(currentVersion);
       const update = await check();
       if (update) {
@@ -133,78 +134,151 @@ export default function App() {
     };
   }, []);
 
+  const isLive = session.attached && session.alive;
+  const isExited = session.attached && !session.alive;
+
   return (
     <div className="layout">
-      <aside className="sidebar">
-        <div className="brand">
-          <img src="/logo.svg" alt="FreePlay logo" className="brand-logo" />
-          <span>FreePlay</span>
+      <aside className="sidebar" aria-label="Application">
+        <div className="brand-row">
+          <div className="brand">
+            <img src="/logo.svg" alt="FreePlay" className="brand-logo" />
+            <span>FreePlay</span>
+          </div>
+          {appVersion && <span className="brand-version">v{appVersion}</span>}
         </div>
 
-        <button
-          className={`nav-btn ${tab === "library" && !selectedTrainerId ? "active" : ""}`}
-          onClick={() => {
-            setSelectedTrainerId(null);
-            setTab("library");
-          }}
+        <div
+          className={`telemetry-deck ${isLive ? "is-live" : isExited ? "is-exited" : ""}`}
+          role="status"
+          aria-live="polite"
         >
-          <span>Library</span>
-          {updateCount > 0 && <span className="badge badge-warning">{updateCount}</span>}
-        </button>
+          <div className="telemetry-status-line">
+            <span className="telemetry-label">
+              <span
+                className={`status-pip ${isLive ? "live" : isExited ? "exited" : ""}`}
+                aria-hidden="true"
+              />
+              {isLive ? "Attached · Live" : isExited ? "Target Exited" : "Idle · No Target"}
+            </span>
+            {session.pid !== undefined && (
+              <span className="tag">PID {session.pid}</span>
+            )}
+          </div>
+          <div className="telemetry-proc" title={session.process_name ?? "No active process"}>
+            {session.attached && session.process_name
+              ? session.process_name
+              : "Select a trainer or scan a game"}
+          </div>
+        </div>
 
-        <button
-          className={`nav-btn ${tab === "scanner" && !selectedTrainerId ? "active" : ""}`}
-          onClick={() => {
-            setSelectedTrainerId(null);
-            setTab("scanner");
-          }}
+        <div
+          className={`compact-telemetry ${isLive ? "is-live" : ""}`}
+          title={
+            session.attached
+              ? `${session.process_name} (PID ${session.pid})`
+              : "Not attached to a process"
+          }
         >
-          <span>Value Scanner</span>
-        </button>
+          <span
+            className={`status-pip ${isLive ? "live" : isExited ? "exited" : ""}`}
+            aria-hidden="true"
+          />
+          <span>
+            {isLive && session.pid !== undefined ? `LIVE · ${session.pid}` : "IDLE"}
+          </span>
+        </div>
 
-        <button
-          className={`nav-btn ${tab === "browse" && !selectedTrainerId ? "active" : ""}`}
-          onClick={() => {
-            setSelectedTrainerId(null);
-            setTab("browse");
-          }}
-        >
-          <span>Browse Repos</span>
-        </button>
+        <nav className="nav-list" aria-label="Primary">
+          <button
+            type="button"
+            className={`nav-btn ${tab === "library" && !selectedTrainerId ? "active" : ""}`}
+            aria-current={tab === "library" && !selectedTrainerId ? "page" : undefined}
+            onClick={() => {
+              setSelectedTrainerId(null);
+              setTab("library");
+            }}
+          >
+            <span>Library</span>
+            {updateCount > 0 && (
+              <span className="nav-count" title={`${updateCount} trainer update(s) available`}>
+                {updateCount} upd
+              </span>
+            )}
+          </button>
 
-        <button
-          className={`nav-btn ${tab === "repos" && !selectedTrainerId ? "active" : ""}`}
-          onClick={() => {
-            setSelectedTrainerId(null);
-            setTab("repos");
-          }}
-        >
-          <span>Repositories</span>
-        </button>
+          <button
+            type="button"
+            className={`nav-btn ${tab === "scanner" && !selectedTrainerId ? "active" : ""}`}
+            aria-current={tab === "scanner" && !selectedTrainerId ? "page" : undefined}
+            onClick={() => {
+              setSelectedTrainerId(null);
+              setTab("scanner");
+            }}
+          >
+            <span>Value Scanner</span>
+          </button>
 
-        <button
-          className={`nav-btn ${tab === "import" && !selectedTrainerId ? "active" : ""}`}
-          onClick={() => {
-            setSelectedTrainerId(null);
-            setTab("import");
-          }}
-        >
-          <span>Import / Export .CT</span>
-        </button>
+          <button
+            type="button"
+            className={`nav-btn ${tab === "browse" && !selectedTrainerId ? "active" : ""}`}
+            aria-current={tab === "browse" && !selectedTrainerId ? "page" : undefined}
+            onClick={() => {
+              setSelectedTrainerId(null);
+              setTab("browse");
+            }}
+          >
+            <span>Browse Catalog</span>
+          </button>
 
-        <button
-          className={`nav-btn ${tab === "help" && !selectedTrainerId ? "active" : ""}`}
-          onClick={() => {
-            setSelectedTrainerId(null);
-            setTab("help");
-          }}
-        >
-          <span>Guide &amp; FAQ</span>
-        </button>
+          <button
+            type="button"
+            className={`nav-btn ${tab === "repos" && !selectedTrainerId ? "active" : ""}`}
+            aria-current={tab === "repos" && !selectedTrainerId ? "page" : undefined}
+            onClick={() => {
+              setSelectedTrainerId(null);
+              setTab("repos");
+            }}
+          >
+            <span>Repositories</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-btn ${tab === "import" && !selectedTrainerId ? "active" : ""}`}
+            aria-current={tab === "import" && !selectedTrainerId ? "page" : undefined}
+            onClick={() => {
+              setSelectedTrainerId(null);
+              setTab("import");
+            }}
+          >
+            <span>Import .CT</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-btn ${tab === "help" && !selectedTrainerId ? "active" : ""}`}
+            aria-current={tab === "help" && !selectedTrainerId ? "page" : undefined}
+            onClick={() => {
+              setSelectedTrainerId(null);
+              setTab("help");
+            }}
+          >
+            <span>Guide &amp; FAQ</span>
+          </button>
+        </nav>
 
         <div className="sidebar-footer">
+          {gamepadConnected && (
+            <div className="gamepad-hint" aria-live="polite">
+              <strong>Controller Ready</strong>
+              <div>LB/RB Tabs · D-Pad Move · A Select · B Back</div>
+            </div>
+          )}
+
           <button
-            className={`sidebar-update-btn ${appUpdateStatus.state === "available" ? "has-update" : ""}`}
+            type="button"
+            className={`rail-util-btn ${appUpdateStatus.state === "available" ? "has-update" : ""}`}
             onClick={() => {
               if (appUpdateStatus.state === "available" || appUpdateStatus.state === "installed") {
                 setUpdaterModalOpen(true);
@@ -212,122 +286,128 @@ export default function App() {
                 checkAppUpdate(true);
               }
             }}
-            title="Check for FreePlay app updates"
           >
             <span>
               {appUpdateStatus.state === "checking"
-                ? "Checking for Updates…"
+                ? "Checking updates…"
                 : appUpdateStatus.state === "available"
-                  ? `Update Available (v${appUpdateStatus.update.version})`
+                  ? `Update ready (v${appUpdateStatus.update.version})`
                   : appUpdateStatus.state === "installed"
-                    ? "Restart to Apply Update"
-                    : appVersion
-                      ? `Check for Updates (v${appVersion})`
-                      : "Check for Updates"}
+                    ? "Restart to finish update"
+                    : "Check for Updates"}
             </span>
+            {appUpdateStatus.state === "available" && <span className="tag tag-accent">New</span>}
           </button>
 
           <button
-            className="sidebar-coffee-btn"
+            type="button"
+            className="rail-util-btn"
             onClick={() => api.openExternalUrl(BUY_ME_A_COFFEE_URL)}
-            title="Support FreePlay on Buy Me a Coffee"
           >
-            <span className="coffee-icon" aria-hidden="true">☕</span>
-            <span>Buy Me a Coffee</span>
+            <span>Support FreePlay</span>
+            <svg
+              className="rail-support-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+              <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+              <line x1="6" y1="2" x2="6" y2="4" />
+              <line x1="10" y1="2" x2="10" y2="4" />
+              <line x1="14" y1="2" x2="14" y2="4" />
+            </svg>
           </button>
-
-          <div className="session-pill">
-            <strong>{session.attached ? "Attached" : "Not Attached"}</strong>
-            {session.attached ? (
-              <div>
-                {session.process_name} (PID {session.pid}){" "}
-                <span className={`badge ${session.alive ? "badge-success" : "badge-warning"}`}>
-                  {session.alive ? "Live" : "Exited"}
-                </span>
-              </div>
-            ) : (
-              <div>Open a trainer from Library to attach.</div>
-            )}
-          </div>
-
-          {gamepadConnected && (
-            <div className="gamepad-hint" aria-live="polite">
-              <strong>Controller Active</strong>
-              <div>LB/RB Tabs · D-Pad Move · A Select · B Back</div>
-            </div>
-          )}
         </div>
       </aside>
 
       <main className="main">
-        {selectedTrainerId ? (
-          <TrainerDetail
-            trainerId={selectedTrainerId}
-            session={session}
-            onSessionChange={setSession}
-            onBack={() => setSelectedTrainerId(null)}
-          />
-        ) : tab === "library" ? (
-          <LibraryView
-            onOpenTrainer={(id) => setSelectedTrainerId(id)}
-            onUpdatesChanged={setUpdateCount}
-          />
-        ) : tab === "scanner" ? (
-          <ScannerView onOpenTrainer={(id) => setSelectedTrainerId(id)} />
-        ) : tab === "browse" ? (
-          <BrowseView onInstalled={() => refreshUpdates()} />
-        ) : tab === "repos" ? (
-          <ReposView onChanged={() => refreshUpdates()} />
-        ) : tab === "help" ? (
-          <HelpView />
-        ) : (
-          <ImportExportView
-            onImported={(id) => {
-              setSelectedTrainerId(id);
-            }}
-          />
-        )}
+        <div className="view-shell">
+          {selectedTrainerId ? (
+            <TrainerDetail
+              trainerId={selectedTrainerId}
+              session={session}
+              onSessionChange={setSession}
+              onBack={() => setSelectedTrainerId(null)}
+            />
+          ) : tab === "library" ? (
+            <LibraryView
+              session={session}
+              onOpenTrainer={(id) => setSelectedTrainerId(id)}
+              onUpdatesChanged={setUpdateCount}
+              onGoBrowse={() => setTab("browse")}
+              onGoImport={() => setTab("import")}
+            />
+          ) : tab === "scanner" ? (
+            <ScannerView onOpenTrainer={(id) => setSelectedTrainerId(id)} />
+          ) : tab === "browse" ? (
+            <BrowseView
+              onInstalled={() => refreshUpdates()}
+              onGoRepos={() => setTab("repos")}
+            />
+          ) : tab === "repos" ? (
+            <ReposView onChanged={() => refreshUpdates()} />
+          ) : tab === "help" ? (
+            <HelpView />
+          ) : (
+            <ImportExportView
+              onImported={(id) => {
+                setSelectedTrainerId(id);
+              }}
+            />
+          )}
+        </div>
       </main>
 
-      {updaterModalOpen && (
-        <AppUpdaterModal
-          status={appUpdateStatus}
-          onCheckAgain={() => checkAppUpdate(true)}
-          onStatusChange={setAppUpdateStatus}
-          onClose={() => setUpdaterModalOpen(false)}
-        />
-      )}
+      <AppUpdaterModal
+        open={updaterModalOpen}
+        status={appUpdateStatus}
+        onCheckAgain={() => checkAppUpdate(true)}
+        onStatusChange={setAppUpdateStatus}
+        onClose={() => setUpdaterModalOpen(false)}
+      />
 
-      {confirmCloseOpen && (
-        <div className="modal-backdrop" onClick={() => setConfirmCloseOpen(false)}>
-          <div
-            className="modal-card"
-            style={{ maxWidth: 420 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 style={{ marginTop: 0 }}>Close FreePlay?</h2>
-            <p className="muted" style={{ marginBottom: 16 }}>
-              {session.attached && session.alive
-                ? `Closing FreePlay will detach from ${session.process_name} (PID ${session.pid}) and stop any active freezes or patches.`
-                : "Are you sure you want to close FreePlay?"}
-            </p>
-            <div className="row" style={{ justifyContent: "flex-end" }}>
-              <button className="btn btn-secondary" onClick={() => setConfirmCloseOpen(false)}>
-                Cancel
-              </button>
-              <button
-                className="btn btn-danger"
-                onClick={() => {
-                  setConfirmCloseOpen(false);
-                  api.exitApp();
-                }}
-              >
-                Close App
-              </button>
-            </div>
+      <ModalDialog
+        open={confirmCloseOpen}
+        onClose={() => setConfirmCloseOpen(false)}
+        titleId="close-confirm-title"
+        size="sm"
+      >
+        <div className="dialog-body">
+          <h1 id="close-confirm-title" className="dialog-title">
+            Exit FreePlay?
+          </h1>
+          <p className="muted" style={{ margin: 0 }}>
+            {isLive
+              ? `Detaching from ${session.process_name} (PID ${session.pid}) will unfreeze values and restore any active patches before closing.`
+              : "Close FreePlay now?"}
+          </p>
+          <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              autoFocus
+              onClick={() => setConfirmCloseOpen(false)}
+            >
+              Keep Open
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                setConfirmCloseOpen(false);
+                api.exitApp();
+              }}
+            >
+              Detach &amp; Exit
+            </button>
           </div>
         </div>
-      )}
+      </ModalDialog>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, RepoSource } from "../api";
 
 interface Props {
@@ -7,15 +7,20 @@ interface Props {
 
 export function ReposView({ onChanged }: Props) {
   const [repos, setRepos] = useState<RepoSource[]>([]);
+  const [loading, setLoading] = useState(true);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const repoUrlId = useId();
 
   const load = async () => {
+    setLoading(true);
     try {
       setRepos(await api.listRepos());
     } catch (e) {
       setMessage({ kind: "error", text: String(e) });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -33,7 +38,7 @@ export function ReposView({ onChanged }: Props) {
       setUrl("");
       setMessage({
         kind: "success",
-        text: `Added "${idx.repo_name}" (${idx.trainers.length} trainer(s) available).`,
+        text: `Added "${idx.repo_name}" (${idx.trainers.length} trainer${idx.trainers.length === 1 ? "" : "s"} indexed).`,
       });
       await load();
       onChanged();
@@ -56,54 +61,84 @@ export function ReposView({ onChanged }: Props) {
   };
 
   return (
-    <div>
+    <>
       <div className="header-row">
-        <div>
-          <h1>Community Repositories</h1>
+        <div className="header-title-group">
+          <h1>Trainer Repositories</h1>
           <div className="muted">
-            Add GitHub raw URLs or local <code>file:///</code> paths pointing to an{" "}
-            <code>index.json</code> catalog.
+            Subscribe to GitHub raw <code>index.json</code> URLs or local <code>file:///</code>{" "}
+            catalogs.
           </div>
         </div>
       </div>
 
-      <form className="row" style={{ marginBottom: 18 }} onSubmit={handleAdd}>
-        <input
-          className="input"
-          placeholder="https://raw.githubusercontent.com/<user>/<repo>/main/index.json"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <button className="btn" type="submit" disabled={busy || !url.trim()}>
-          {busy ? "Adding..." : "Add Repo"}
-        </button>
+      <form className="panel" onSubmit={handleAdd}>
+        <div className="field">
+          <label htmlFor={repoUrlId} className="field-label">
+            Repository <code>index.json</code> URL
+          </label>
+          <div className="row-wrap">
+            <input
+              id={repoUrlId}
+              className="input mono-input"
+              style={{ flex: 1, minWidth: 240 }}
+              type="url"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="https://raw.githubusercontent.com/<owner>/<repo>/main/index.json"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <button className="btn" type="submit" disabled={busy || !url.trim()}>
+              {busy ? "Adding…" : "Add Repository"}
+            </button>
+          </div>
+        </div>
       </form>
 
       {message && <div className={`banner ${message.kind}`}>{message.text}</div>}
 
-      {repos.length === 0 ? (
-        <div className="card">
-          <div className="card-title">No repositories configured</div>
+      {loading && repos.length === 0 ? (
+        <div className="panel">
+          <div className="muted">Loading configured repositories…</div>
+        </div>
+      ) : repos.length === 0 ? (
+        <div className="empty-state">
+          <div className="empty-state-title">Zero repositories configured</div>
           <div className="muted">
-            FreePlay ships with zero built-in trainers. Paste a community <code>index.json</code>{" "}
-            URL above—or test locally with <code>examples/sample-repo/index.json</code>.
+            FreePlay ships with no bundled trainers (Tachiyomi model). Paste a community{" "}
+            <code>index.json</code> URL above, or test locally with{" "}
+            <code>examples/sample-repo/index.json</code>.
           </div>
         </div>
       ) : (
-        repos.map((r) => (
-          <div className="entry-row" key={r.repo_id}>
-            <div>
-              <div className="card-title">{r.repo_name}</div>
-              <div className="muted">
-                ID: <code>{r.repo_id}</code> · {r.index_url}
+        <div className="list-surface" role="list">
+          {repos.map((r) => (
+            <div className="list-row" role="listitem" key={r.repo_id}>
+              <div className="list-row-main">
+                <div className="list-row-title">
+                  <span>{r.repo_name}</span>
+                  <span className="tag">{r.repo_id}</span>
+                </div>
+                <div className="meta-line">
+                  <code style={{ wordBreak: "break-all" }}>{r.index_url}</code>
+                </div>
+              </div>
+              <div className="list-row-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  aria-label={`Remove ${r.repo_name}`}
+                  onClick={() => handleRemove(r.repo_id)}
+                >
+                  Remove
+                </button>
               </div>
             </div>
-            <button className="btn btn-danger" onClick={() => handleRemove(r.repo_id)}>
-              Remove
-            </button>
-          </div>
-        ))
+          ))}
+        </div>
       )}
-    </div>
+    </>
   );
 }

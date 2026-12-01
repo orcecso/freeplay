@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, ProcessDto } from "../api";
 import { ProcessPickerModal } from "./ProcessPickerModal";
 
@@ -39,6 +39,8 @@ export function ImportExportView({ onImported }: Props) {
     importedCount?: number;
   } | null>(null);
 
+  const baseId = useId();
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -61,7 +63,7 @@ export function ImportExportView({ onImported }: Props) {
   const handleImportCt = async () => {
     setResult(null);
     if (!processName.trim()) {
-      setResult({ kind: "error", text: "Please select a Target Process first." });
+      setResult({ kind: "error", text: "Pick or enter a Target Process (.exe) before importing." });
       return;
     }
     try {
@@ -79,13 +81,12 @@ export function ImportExportView({ onImported }: Props) {
         kind: summary.imported_entries > 0 ? "success" : "error",
         text:
           summary.imported_entries > 0
-            ? `Imported ${summary.imported_entries} declarative entries into "${summary.record.title}" (${summary.skipped.length} skipped).`
-            : `Imported 0 declarative entries into "${summary.record.title}" — all ${summary.skipped.length} entries in this .CT file were skipped (see reasons below).`,
+            ? `Imported ${summary.imported_entries} entry(s) into "${summary.record.title}" (${summary.skipped.length} skipped).`
+            : `Imported 0 usable entries into "${summary.record.title}" — all ${summary.skipped.length} entries were skipped (see reasons below).`,
         details,
         trainerId: summary.record.trainer_id,
         importedCount: summary.imported_entries,
       });
-      // Only auto-navigate when entries were imported cleanly with nothing skipped.
       if (summary.imported_entries > 0 && details.length === 0) {
         onImported(summary.record.trainer_id);
       }
@@ -95,24 +96,28 @@ export function ImportExportView({ onImported }: Props) {
   };
 
   return (
-    <div>
+    <>
       <div className="header-row">
-        <div>
-          <h1>Import Cheat Engine (.CT) Table</h1>
+        <div className="header-title-group">
+          <h1>Import Cheat Engine (.CT)</h1>
           <div className="muted">
-            Converts declarative value & pointer-chain entries to safe JSON. Lua and Auto Assembler
-            scripts are automatically skipped.
+            Converts static addresses, pointer chains, AoB patches, and opt-in x64 Auto Assembler
+            scripts into safe manifests. Lua blocks are stripped automatically.
           </div>
         </div>
       </div>
 
       {result && (
         <div className={`banner ${result.kind}`}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
+          <div className="row-wrap" style={{ justifyContent: "space-between" }}>
             <div>{result.text}</div>
             {result.trainerId && (result.importedCount ?? 0) > 0 && (
-              <button className="btn" onClick={() => onImported(result.trainerId!)}>
-                FreePlay
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onImported(result.trainerId!)}
+              >
+                Open Trainer →
               </button>
             )}
           </div>
@@ -126,46 +131,78 @@ export function ImportExportView({ onImported }: Props) {
         </div>
       )}
 
-      <div className="card">
+      <section className="panel" aria-label="Import Cheat Engine Table">
         <div className="form-grid">
-          <label>
-            Trainer ID (filename-safe)
-            <input className="input" value={id} onChange={(e) => setId(e.target.value)} />
-          </label>
-          <label>
-            Game Title
+          <div className="field">
+            <label htmlFor={`${baseId}-id`} className="field-label">
+              Trainer ID (slug)
+            </label>
             <input
+              id={`${baseId}-id`}
+              className="input mono-input"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${baseId}-title`} className="field-label">
+              Game Title
+            </label>
+            <input
+              id={`${baseId}-title`}
               className="input"
               value={gameTitle}
               onChange={(e) => setGameTitle(e.target.value)}
             />
-          </label>
-          <label>
-            Target Process (.exe)
+          </div>
+
+          <div className="field">
+            <label htmlFor="ct-target-proc" className="field-label">
+              Target Process (.exe)
+            </label>
             <div className="row">
               <input
-                className="input"
-                readOnly
-                placeholder="Click Pick Process..."
+                id="ct-target-proc"
+                className="input mono-input"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="e.g. EldenRing.exe or click Pick…"
                 value={processName}
+                onChange={(e) => setProcessName(e.target.value)}
               />
               <button
                 type="button"
                 className="btn btn-secondary"
-                style={{ whiteSpace: "nowrap" }}
                 onClick={() => setPickerOpen(true)}
               >
-                Pick Process...
+                Pick Process…
               </button>
             </div>
-          </label>
-          <label>
-            Author
-            <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} />
-          </label>
-          <label>
-            Pointer Width
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${baseId}-author`} className="field-label">
+              Author
+            </label>
+            <input
+              id={`${baseId}-author`}
+              className="input"
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${baseId}-arch`} className="field-label">
+              Target Architecture
+            </label>
             <select
+              id={`${baseId}-arch`}
               className="select"
               value={pointerWidth}
               onChange={(e) => setPointerWidth(e.target.value as "32" | "64")}
@@ -173,33 +210,38 @@ export function ImportExportView({ onImported }: Props) {
               <option value="64">64-bit</option>
               <option value="32">32-bit</option>
             </select>
-          </label>
-          <label>
-            Load .CT File
-            <input className="input" type="file" accept=".ct,.CT,.xml" onChange={handleFileUpload} />
-          </label>
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${baseId}-file`} className="field-label">
+              Load .CT File from Disk
+            </label>
+            <input
+              id={`${baseId}-file`}
+              className="input"
+              type="file"
+              accept=".ct,.CT,.xml"
+              onChange={handleFileUpload}
+            />
+          </div>
         </div>
 
-        <label>
-          .CT XML Content
+        <div className="field">
+          <label htmlFor="ct-xml-source" className="field-label">
+            Cheat Engine <code>.CT</code> XML Source
+          </label>
           <textarea
+            id="ct-xml-source"
             className="textarea"
-            placeholder="Paste Cheat Engine .CT XML here or pick a file above..."
+            placeholder="Paste Cheat Engine .CT XML content or choose a .CT file above…"
             value={xml}
             onChange={(e) => setXml(e.target.value)}
           />
-        </label>
+        </div>
 
-        <label
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 8,
-            cursor: "pointer",
-          }}
-        >
+        <label htmlFor={`${baseId}-aa`} className="checkbox-row">
           <input
+            id={`${baseId}-aa`}
             type="checkbox"
             checked={allowAutoAssembler}
             onChange={(e) => setAllowAutoAssembler(e.target.checked)}
@@ -209,8 +251,9 @@ export function ImportExportView({ onImported }: Props) {
           </span>
         </label>
 
-        <div className="row" style={{ marginTop: 8 }}>
+        <div className="row">
           <button
+            type="button"
             className="btn"
             disabled={!xml.trim() || !processName.trim()}
             onClick={handleImportCt}
@@ -218,13 +261,13 @@ export function ImportExportView({ onImported }: Props) {
             Import to Library
           </button>
         </div>
-      </div>
+      </section>
 
       <ProcessPickerModal
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         onSelect={handlePickProcess}
       />
-    </div>
+    </>
   );
 }

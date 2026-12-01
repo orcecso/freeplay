@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   api,
@@ -51,7 +51,6 @@ export function ScannerView({ onOpenTrainer }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [attachedProc, setAttachedProc] = useState<ProcessDto | null>(null);
 
-  // Scan controls
   const [valueType, setValueType] = useState<ScanValueTypeName>("i32");
   const [scanMode, setScanMode] = useState<
     "exact" | "increased" | "decreased" | "changed" | "unchanged"
@@ -61,6 +60,8 @@ export function ScannerView({ onOpenTrainer }: Props) {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [totalHits, setTotalHits] = useState(0);
+
+  const baseId = useId();
 
   useEffect(() => {
     const params =
@@ -129,10 +130,10 @@ export function ScannerView({ onOpenTrainer }: Props) {
       if (unlisten) unlisten();
     };
   }, []);
+
   const [preview, setPreview] = useState<ScanHitDto[]>([]);
   const [editValues, setEditValues] = useState<Record<string, string>>({});
 
-  // Captured entries & trainer metadata for export / sharing
   const [captured, setCaptured] = useState<CapturedEntryInput[]>([]);
   const [autoCombine, setAutoCombine] = useState(true);
   const [trainerId, setTrainerId] = useState("my-game-trainer");
@@ -188,7 +189,7 @@ export function ScannerView({ onOpenTrainer }: Props) {
       setHasFirstScan(true);
       setMessage({
         kind: "success",
-        text: `First Scan found ${res.total_hits.toLocaleString()} address(es). Change the value in-game, then click Next Scan.`,
+        text: `First Scan matched ${res.total_hits.toLocaleString()} address(es). Change the value in-game, then click Next Scan.`,
       });
     } catch (e) {
       setMessage({ kind: "error", text: String(e) });
@@ -361,7 +362,9 @@ export function ScannerView({ onOpenTrainer }: Props) {
         } else {
           const target = merged[idx];
           const seen = new Set([target.address, ...(target.extra_addresses ?? [])]);
-          const extras = [item.address, ...(item.extra_addresses ?? [])].filter((a) => !seen.has(a));
+          const extras = [item.address, ...(item.extra_addresses ?? [])].filter(
+            (a) => !seen.has(a)
+          );
           merged[idx] = {
             ...target,
             extra_addresses: [...(target.extra_addresses ?? []), ...extras],
@@ -395,8 +398,8 @@ export function ScannerView({ onOpenTrainer }: Props) {
       setMessage({
         kind: "success",
         text: saveToLibrary
-          ? `Saved "${gameTitle}" to your Library and generated .CT + .trainer.json (SHA-256 ready for repos).`
-          : `Generated .CT + .trainer.json + repo index.json snippet.`,
+          ? `Saved "${gameTitle}" to Library and generated .CT + .trainer.json.`
+          : `Generated .CT + .trainer.json + repository index.json entry.`,
       });
     } catch (e) {
       setMessage({ kind: "error", text: String(e) });
@@ -408,37 +411,61 @@ export function ScannerView({ onOpenTrainer }: Props) {
     new Set(captured.map((c) => c.value_type)).size < captured.length;
 
   return (
-    <div>
+    <>
       <div className="header-row">
-        <div>
-          <h1>Live Value Scanner</h1>
+        <div className="header-title-group">
+          <div className="row-wrap">
+            <h1>Value Scanner</h1>
+            {attachedProc ? (
+              <span className="tag tag-live">
+                {attachedProc.name} · PID {attachedProc.pid}
+              </span>
+            ) : (
+              <span className="tag">No target</span>
+            )}
+          </div>
           <div className="muted">
-            Find values in a running single-player game, test them live, and export as{" "}
-            <code>.CT</code> or <code>.trainer.json</code> to share in community repos.
+            Scan live memory, test writes in-game, and export captured addresses as{" "}
+            <code>.CT</code> or <code>.trainer.json</code>.
           </div>
         </div>
-        <button className="btn" onClick={() => setPickerOpen(true)}>
-          {attachedProc ? `Change Process (${attachedProc.name})` : "Pick Game Process..."}
+        <button
+          type="button"
+          className={attachedProc ? "btn btn-secondary" : "btn"}
+          onClick={() => setPickerOpen(true)}
+        >
+          {attachedProc ? "Switch Process…" : "Pick Game Process…"}
         </button>
       </div>
 
       {message && <div className={`banner ${message.kind}`}>{message.text}</div>}
 
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="form-grid" style={{ gridTemplateColumns: "1fr 140px 160px" }}>
-          <label>
-            Value
+      <section className="panel" aria-label="Memory Scan Parameters">
+        <div
+          className="form-grid"
+          style={{ gridTemplateColumns: "minmax(0, 1fr) 190px 165px" }}
+        >
+          <div className="field">
+            <label htmlFor="scanner-target-val" className="field-label">
+              Target Value
+            </label>
             <input
-              className="input"
+              id="scanner-target-val"
+              className="input mono-input"
+              inputMode="decimal"
               placeholder="e.g. 100"
               value={scanValue}
               disabled={!attachedProc || (hasFirstScan && scanMode !== "exact")}
               onChange={(e) => setScanValue(e.target.value)}
             />
-          </label>
-          <label>
-            Value Type
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${baseId}-type`} className="field-label">
+              Data Type
+            </label>
             <select
+              id={`${baseId}-type`}
               className="select"
               value={valueType}
               disabled={hasFirstScan}
@@ -450,12 +477,16 @@ export function ScannerView({ onOpenTrainer }: Props) {
               <option value="i64">8 Bytes (i64)</option>
               <option value="i16">2 Bytes (i16)</option>
               <option value="u8">Byte (u8)</option>
-              <option value="all">All (4 Bytes + Float + Double)</option>
+              <option value="all">All (i32 + f32 + f64)</option>
             </select>
-          </label>
-          <label>
-            Next Scan Mode
+          </div>
+
+          <div className="field">
+            <label htmlFor={`${baseId}-mode`} className="field-label">
+              Next Filter
+            </label>
             <select
+              id={`${baseId}-mode`}
               className="select"
               value={scanMode}
               disabled={!hasFirstScan}
@@ -467,25 +498,28 @@ export function ScannerView({ onOpenTrainer }: Props) {
               <option value="changed">Changed</option>
               <option value="unchanged">Unchanged</option>
             </select>
-          </label>
+          </div>
         </div>
 
-        <div className="row">
+        <div className="row-wrap">
           <button
-            className="btn"
+            type="button"
+            className={hasFirstScan ? "btn btn-secondary" : "btn"}
             disabled={!attachedProc || busy}
             onClick={handleFirstScan}
           >
-            {busy ? "Scanning..." : hasFirstScan ? "New Scan" : "First Scan"}
+            {busy ? "Scanning…" : hasFirstScan ? "New Scan" : "First Scan"}
           </button>
           <button
-            className="btn btn-secondary"
+            type="button"
+            className={hasFirstScan ? "btn" : "btn btn-secondary"}
             disabled={!attachedProc || !hasFirstScan || busy}
             onClick={handleNextScan}
           >
             Next Scan
           </button>
           <button
+            type="button"
             className="btn btn-secondary"
             disabled={!attachedProc || !hasFirstScan || busy}
             onClick={handleRefresh}
@@ -493,34 +527,37 @@ export function ScannerView({ onOpenTrainer }: Props) {
             Refresh Values
           </button>
           <button
-            className="btn btn-secondary"
+            type="button"
+            className="btn btn-ghost"
             disabled={busy || (!hasFirstScan && !scanValue && !progress)}
             onClick={handleReset}
           >
             Reset
           </button>
           {hasFirstScan && (
-            <span className="muted" style={{ marginLeft: "auto" }}>
-              Found: <strong>{totalHits.toLocaleString()}</strong> (showing top {preview.length})
+            <span className="muted tabular" style={{ marginLeft: "auto" }}>
+              Matched: <strong className="mono">{totalHits.toLocaleString()}</strong>
+              {preview.length > visiblePreview.length
+                ? ` (${visiblePreview.length} uncaptured · ${preview.length - visiblePreview.length} captured)`
+                : ` (showing ${visiblePreview.length})`}
             </span>
           )}
         </div>
 
-        <div className="muted" style={{ marginTop: 8, fontSize: 12 }}>
-          <strong>Tip:</strong> Start with <code>4 Bytes (i32)</code>. If Next Scan drops to 0 hits,
-          click <strong>Reset</strong> and try <code>All (4 Bytes + Float + Double)</code> — many
-          games store money, health, or stats as Float or Double.
+        <div className="muted" style={{ fontSize: 12 }}>
+          If Next Scan drops to 0 hits, click <strong>Reset</strong> and switch Data Type to{" "}
+          <code>All (i32 + f32 + f64)</code> — Unity/Godot games often store HP and coins as floats.
         </div>
 
         {(busy || progress) && progress && (
           <div className="progress-wrap">
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <span className="muted">
+            <div className="row" style={{ justifyContent: "space-between", fontSize: 12 }}>
+              <span className="muted tabular">
                 {progress.phase === "first"
-                  ? `Scanned ${progress.regions_done.toLocaleString()} / ${progress.regions_total.toLocaleString()} memory regions (${formatMb(progress.current)} / ${formatMb(progress.total)} MB)`
-                  : `Checked ${progress.current.toLocaleString()} / ${progress.total.toLocaleString()} addresses`}
+                  ? `${progress.regions_done.toLocaleString()} / ${progress.regions_total.toLocaleString()} regions (${formatMb(progress.current)} / ${formatMb(progress.total)} MB)`
+                  : `Filtered ${progress.current.toLocaleString()} / ${progress.total.toLocaleString()} addresses`}
               </span>
-              <span className="muted">
+              <span className="mono muted">
                 <strong>{progress.percent.toFixed(0)}%</strong> ·{" "}
                 {progress.hits_found.toLocaleString()} hits
               </span>
@@ -533,64 +570,89 @@ export function ScannerView({ onOpenTrainer }: Props) {
             </div>
           </div>
         )}
-      </div>
+      </section>
 
       {visiblePreview.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
-            <h2 style={{ margin: 0 }}>Scan Results</h2>
-            <div className="row" style={{ gap: 12 }}>
-              <label
-                className="row"
-                style={{ gap: 6, fontSize: 12, cursor: "pointer", margin: 0 }}
-                title="Automatically merge newly captured addresses that share the same type and value into one entry"
-              >
+        <section className="list-surface" aria-label="Matched Memory Addresses">
+          <div className="list-group-header">
+            <span>Matched Addresses ({visiblePreview.length})</span>
+            <div className="row-wrap" style={{ gap: 12 }}>
+              <label htmlFor={`${baseId}-autocombine`} className="checkbox-row" style={{ fontSize: 12 }}>
                 <input
+                  id={`${baseId}-autocombine`}
                   type="checkbox"
                   checked={autoCombine}
                   onChange={(e) => setAutoCombine(e.target.checked)}
                 />
-                <span className="muted">Auto-combine matching</span>
+                <span>Auto-link matching values</span>
               </label>
               {visiblePreview.length >= 2 && visiblePreview.length <= 25 && (
-                <button className="btn btn-secondary" onClick={handleCaptureAllCombined}>
-                  + Capture All ({visiblePreview.length}) as 1 Entry
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ minHeight: 28, padding: "4px 10px", fontSize: 12 }}
+                  onClick={handleCaptureAllCombined}
+                >
+                  Capture All ({visiblePreview.length}) Linked
                 </button>
               )}
             </div>
           </div>
-          <div style={{ maxHeight: 240, overflowY: "auto" }}>
+
+          <div style={{ maxHeight: 250, overflowY: "auto" }}>
             {visiblePreview.map((hit) => {
               const key = `${hit.address}:${hit.value_type}`;
+              const inputId = `${baseId}-hit-${key}`;
               return (
-                <div className="entry-row" key={key}>
-                  <div>
-                    <div className="row">
+                <div className="list-row" key={key}>
+                  <div className="list-row-main">
+                    <div className="list-row-title">
                       <code>{hit.address}</code>
-                      <span className="badge">{hit.value_type}</span>
+                      <span className="tag">{hit.value_type}</span>
                       {hit.static_ref && (
-                        <span className="badge badge-success">Static: {hit.static_ref}</span>
+                        <span className="tag tag-live">Static · {hit.static_ref}</span>
                       )}
                     </div>
-                    <div className="muted">
-                      Current: <strong>{hit.value}</strong>
-                      {hit.previous !== undefined && ` (prev: ${hit.previous})`}
+                    <div className="meta-line tabular">
+                      <span>
+                        Current: <strong className="mono">{hit.value}</strong>
+                      </span>
+                      {hit.previous !== undefined && (
+                        <>
+                          <span className="meta-sep">·</span>
+                          <span className="mono">Prev: {hit.previous}</span>
+                        </>
+                      )}
                     </div>
                   </div>
-                  <div className="row">
+
+                  <div className="list-row-actions">
+                    <label htmlFor={inputId} className="visually-hidden">
+                      Test value for {hit.address}
+                    </label>
                     <input
-                      className="input"
-                      style={{ width: 100 }}
+                      id={inputId}
+                      className="input mono-input"
+                      style={{ width: 104 }}
+                      inputMode="decimal"
                       placeholder={hit.value}
                       value={editValues[key] ?? ""}
                       onChange={(e) =>
                         setEditValues((prev) => ({ ...prev, [key]: e.target.value }))
                       }
                     />
-                    <button className="btn btn-secondary" onClick={() => handleTestWrite(hit)}>
-                      Test Set
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleTestWrite(hit)}
+                    >
+                      Test Write
                     </button>
-                    <button className="btn" onClick={() => handleCapture(hit)}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleCapture(hit)}
+                    >
                       + Capture
                     </button>
                   </div>
@@ -598,147 +660,199 @@ export function ScannerView({ onOpenTrainer }: Props) {
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
       {captured.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: 4 }}>
-            <h2 style={{ margin: 0 }}>Captured Entries ({captured.length}) &amp; Export Details</h2>
+        <section className="panel" aria-label="Captured Entries and Trainer Export">
+          <div className="panel-header">
+            <h2>Captured Table ({captured.length}) &amp; Export Manifest</h2>
             {hasCombinableCaptured && (
               <button
+                type="button"
                 className="btn btn-secondary"
                 onClick={handleCombineCapturedByType}
-                title="Merge captured entries with the same value type into a single combined entry"
               >
                 Combine Same Type
               </button>
             )}
           </div>
-          <div className="muted" style={{ marginBottom: 4 }}>
-            <strong>Tip:</strong> Click any variable name below to rename it (e.g.{" "}
-            <code>Current Coins</code>, <code>Health</code>) before saving to your Library. You can{" "}
-            <strong>+ Capture</strong> multiple values — even across new scans — and save them all
-            together in one trainer.
-          </div>
-          {captured.map((item, idx) => (
-            <div className="entry-row" key={`${item.address}:${item.value_type}`}>
-              <div className="row" style={{ flex: 1 }}>
-                <input
-                  className="input"
-                  style={{ width: 210 }}
-                  value={item.label}
-                  title="Click here to edit the variable name"
-                  placeholder="Click to edit variable name (e.g. Gold)"
-                  onChange={(e) =>
-                    setCaptured((prev) =>
-                      prev.map((c, i) => (i === idx ? { ...c, label: e.target.value } : c))
-                    )
-                  }
-                />
-                <input
-                  className="input"
-                  style={{ width: 120 }}
-                  value={item.category ?? ""}
-                  placeholder="Category"
-                  onChange={(e) =>
-                    setCaptured((prev) =>
-                      prev.map((c, i) => (i === idx ? { ...c, category: e.target.value } : c))
-                    )
-                  }
-                />
-                <code>{item.address}</code>
-                <span className="badge">{item.value_type}</span>
-                {item.extra_addresses && item.extra_addresses.length > 0 && (
-                  <span
-                    className="badge badge-success"
-                    title={[item.address, ...item.extra_addresses].join(", ")}
+
+          <div className="list-surface">
+            {captured.map((item, idx) => {
+              const rowId = `${baseId}-cap-${idx}`;
+              return (
+                <div className="list-row" key={`${item.address}:${item.value_type}`}>
+                  <div className="row-wrap" style={{ flex: 1 }}>
+                    <label htmlFor={`${rowId}-label`} className="visually-hidden">
+                      Entry label
+                    </label>
+                    <input
+                      id={`${rowId}-label`}
+                      className="input"
+                      style={{ width: 200 }}
+                      value={item.label}
+                      placeholder="Entry name (e.g. Coins)"
+                      onChange={(e) =>
+                        setCaptured((prev) =>
+                          prev.map((c, i) => (i === idx ? { ...c, label: e.target.value } : c))
+                        )
+                      }
+                    />
+                    <label htmlFor={`${rowId}-cat`} className="visually-hidden">
+                      Entry category
+                    </label>
+                    <input
+                      id={`${rowId}-cat`}
+                      className="input"
+                      style={{ width: 120 }}
+                      value={item.category ?? ""}
+                      placeholder="Category"
+                      onChange={(e) =>
+                        setCaptured((prev) =>
+                          prev.map((c, i) => (i === idx ? { ...c, category: e.target.value } : c))
+                        )
+                      }
+                    />
+                    <code>{item.address}</code>
+                    <span className="tag">{item.value_type}</span>
+                    {item.extra_addresses && item.extra_addresses.length > 0 && (
+                      <span
+                        className="tag tag-live"
+                        title={[item.address, ...item.extra_addresses].join(", ")}
+                      >
+                        {1 + item.extra_addresses.length} linked
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    aria-label={`Remove ${item.label}`}
+                    onClick={() => setCaptured((prev) => prev.filter((_, i) => i !== idx))}
                   >
-                    {1 + item.extra_addresses.length} linked
-                  </span>
-                )}
+                    Remove
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <details className="manifest-disclosure">
+            <summary className="manifest-summary">
+              <span>
+                Trainer Metadata (<code className="mono">{trainerId}</code> · v{version})
+              </span>
+              <span className="muted" style={{ fontSize: 12 }}>
+                Edit ID, Steam AppID, or author
+              </span>
+            </summary>
+            <div className="form-grid" style={{ marginTop: 12 }}>
+              <div className="field">
+                <label htmlFor={`${baseId}-tid`} className="field-label">
+                  Trainer ID (slug)
+                </label>
+                <input
+                  id={`${baseId}-tid`}
+                  className="input mono-input"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={trainerId}
+                  onChange={(e) => setTrainerId(e.target.value)}
+                />
               </div>
-              <button
-                className="btn btn-danger"
-                onClick={() => setCaptured((prev) => prev.filter((_, i) => i !== idx))}
-              >
-                Remove
-              </button>
+
+              <div className="field">
+                <label htmlFor={`${baseId}-title`} className="field-label">
+                  Game Title
+                </label>
+                <input
+                  id={`${baseId}-title`}
+                  className="input"
+                  value={gameTitle}
+                  onChange={(e) => setGameTitle(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${baseId}-author`} className="field-label">
+                  Author
+                </label>
+                <input
+                  id={`${baseId}-author`}
+                  className="input"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor={`${baseId}-ver`} className="field-label">
+                  Version
+                </label>
+                <input
+                  id={`${baseId}-ver`}
+                  className="input mono-input"
+                  value={version}
+                  onChange={(e) => setVersion(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="scanner-steam-appid" className="field-label">
+                  Steam AppID (optional)
+                </label>
+                <input
+                  id="scanner-steam-appid"
+                  className="input mono-input"
+                  inputMode="numeric"
+                  placeholder="e.g. 2345670"
+                  value={steamAppId}
+                  onChange={(e) => setSteamAppId(e.target.value)}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="scanner-summary" className="field-label">
+                  Summary (optional)
+                </label>
+                <input
+                  id="scanner-summary"
+                  className="input"
+                  placeholder="Coins, HP, XP values"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
             </div>
-          ))}
+          </details>
 
-          <div className="form-grid" style={{ marginTop: 12 }}>
-            <label>
-              Trainer ID (filename-safe)
-              <input
-                className="input"
-                value={trainerId}
-                onChange={(e) => setTrainerId(e.target.value)}
-              />
-            </label>
-            <label>
-              Game Title
-              <input
-                className="input"
-                value={gameTitle}
-                onChange={(e) => setGameTitle(e.target.value)}
-              />
-            </label>
-            <label>
-              Author
-              <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} />
-            </label>
-            <label>
-              Version
-              <input
-                className="input"
-                value={version}
-                onChange={(e) => setVersion(e.target.value)}
-              />
-            </label>
-            <label>
-              Steam AppID (optional)
-              <input
-                className="input"
-                placeholder="e.g. 123456"
-                value={steamAppId}
-                onChange={(e) => setSteamAppId(e.target.value)}
-              />
-            </label>
-            <label>
-              Description (optional)
-              <input
-                className="input"
-                placeholder="Gold, HP, XP values"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="row">
-            <button className="btn" onClick={() => handleExport(true)}>
-              Save to Library &amp; Generate Exports
+          <div className="row-wrap">
+            <button type="button" className="btn" onClick={() => handleExport(true)}>
+              Save to Library &amp; Export
             </button>
-            <button className="btn btn-secondary" onClick={() => handleExport(false)}>
-              Export Only (.CT + Repo JSON)
+            <button type="button" className="btn btn-secondary" onClick={() => handleExport(false)}>
+              Generate .CT + Repo JSON Only
             </button>
           </div>
-        </div>
+        </section>
       )}
 
       {exportResult && (
-        <div className="card">
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <div className="card-title">Ready to Share (.CT &amp; Community Repository)</div>
-            <div className="row">
+        <section className="panel" aria-label="Exported Files">
+          <div className="panel-header">
+            <h2>Export Ready</h2>
+            <div className="row-wrap">
               <button
+                type="button"
                 className="btn btn-secondary"
                 onClick={() => downloadText(`${exportResult.trainer_id}.CT`, exportResult.ct_xml)}
               >
                 Download .CT
               </button>
               <button
+                type="button"
                 className="btn btn-secondary"
                 onClick={() =>
                   downloadText(
@@ -749,8 +863,12 @@ export function ScannerView({ onOpenTrainer }: Props) {
               >
                 Download .trainer.json
               </button>
-              <button className="btn" onClick={() => onOpenTrainer(exportResult.trainer_id)}>
-                Open in Library
+              <button
+                type="button"
+                className="btn"
+                onClick={() => onOpenTrainer(exportResult.trainer_id)}
+              >
+                Open Trainer →
               </button>
             </div>
           </div>
@@ -759,17 +877,30 @@ export function ScannerView({ onOpenTrainer }: Props) {
             SHA-256: <code>{exportResult.sha256}</code>
           </div>
 
-          <label>
-            Community Repo <code>index.json</code> Entry (paste into your GitHub repo&apos;s{" "}
-            <code>trainers</code> array)
-            <textarea className="textarea" readOnly value={exportResult.repo_index_entry} />
-          </label>
+          <div className="field">
+            <label htmlFor={`${baseId}-repo-snippet`} className="field-label">
+              Repository <code>index.json</code> entry
+            </label>
+            <textarea
+              id={`${baseId}-repo-snippet`}
+              className="textarea"
+              readOnly
+              value={exportResult.repo_index_entry}
+            />
+          </div>
 
-          <label>
-            Cheat Engine <code>.CT</code> XML
-            <textarea className="textarea" readOnly value={exportResult.ct_xml} />
-          </label>
-        </div>
+          <div className="field">
+            <label htmlFor={`${baseId}-ct-out`} className="field-label">
+              Cheat Engine <code>.CT</code> XML
+            </label>
+            <textarea
+              id={`${baseId}-ct-out`}
+              className="textarea"
+              readOnly
+              value={exportResult.ct_xml}
+            />
+          </div>
+        </section>
       )}
 
       <ProcessPickerModal
@@ -777,6 +908,6 @@ export function ScannerView({ onOpenTrainer }: Props) {
         onClose={() => setPickerOpen(false)}
         onSelect={handlePickProcess}
       />
-    </div>
+    </>
   );
 }

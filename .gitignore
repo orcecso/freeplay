@@ -16,3 +16,10 @@ dist/
 app/~/
 *.key
 *.key.pub
+
+# Local analysis & agent skills
+graphify-out/
+.unslop-anything/
+.unslopovich/
+.gemini/
+.agents/
