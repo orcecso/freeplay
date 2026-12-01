@@ -10,8 +10,8 @@ const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function getFocusableElements(): HTMLElement[] {
-  const modal = document.querySelector<HTMLElement>(".modal-backdrop");
-  const root: ParentNode = modal ?? document.querySelector(".main") ?? document;
+  const openDialog = document.querySelector<HTMLElement>("dialog[open]");
+  const root: ParentNode = openDialog ?? document.querySelector(".main") ?? document;
   const list = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
   return list.filter((el) => {
     const rect = el.getBoundingClientRect();
@@ -133,7 +133,7 @@ export function useGamepadNav({ onPrevTab, onNextTab, onBack }: GamepadNavOption
       const rightY = pad.axes[3] ?? 0;
       if (Math.abs(rightY) > 0.25) {
         const scroller =
-          document.querySelector<HTMLElement>(".modal-backdrop .process-list") ??
+          document.querySelector<HTMLElement>("dialog[open] .process-list") ??
           document.querySelector<HTMLElement>(".main");
         scroller?.scrollBy({ top: rightY * 14 });
       }

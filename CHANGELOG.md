@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.2 — Tactical UI Redesign & Accessibility Polish
+
+### Changed & Improved
+- **Tactical Desktop & SteamOS UI (`app`):**
+  - Redesigned global surfaces, typography (`tabular-nums` monospace hex/value alignment), and semantic telemetry tokens (`LIVE · PID`, armed emerald, frozen accent) so FreePlay reads immediately as a dedicated PC / Steam Deck memory trainer.
+  - Grouped trainer controls by category inside contiguous surfaces with hardware `<kbd>` hotkey keycaps (`F1`–`F6`) and tactile `Armed` / `Frozen` status switches (`aria-pressed`).
+  - Promoted live process telemetry to the top of the left rail and added a compact `.compact-telemetry` (`LIVE · PID`) status indicator to the `≤ 760px` handheld top bar.
+  - Simplified Value Scanner by clarifying captured vs. uncaptured hit counts and tucking export metadata into a collapsible `<details>` disclosure.
+- **Native `<dialog>` Modals, Gamepad & Accessibility:**
+  - Replaced custom `div` modal overlays (`ProcessPickerModal`, `AppUpdaterModal`, close confirmation) with a shared native `<dialog>` wrapper (`ModalDialog.tsx`) supporting top-layer focus containment, `Escape` / Gamepad **B** dismissal, and pointer coordinate light-dismiss fallback.
+  - Added explicit `<label htmlFor>` bindings, `<search>` landmarks, loading states (`Library`, `Browse Catalog`, `Repositories`), capped process picker DOM rows (`120` max), and fixed post-import `.CT` action button labeling (`Open Trainer →`).
+
+## v0.3.1 — In-App Auto-Updater
+
+### Added
+- **In-App Auto-Updater (`app` & Release CI):**
+  - Integrated `@tauri-apps/plugin-updater` and `AppUpdaterModal` with automatic `latest.json` signature publishing in GitHub Releases.
+
 ## v0.3.0 — Linux, Steam Deck & Handheld Edition (Experimental)
 
 > **Testing Notice:** The Linux, SteamOS / Steam Deck, and handheld PC builds have **not yet been fully tested on physical Linux or Steam Deck hardware**. Community testers, bug reports, pull requests, and [Buy Me a Coffee](https://buymeacoffee.com/orcecso) donations (to help fund hardware testing and ongoing development) are warmly welcomed!

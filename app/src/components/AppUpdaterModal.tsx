@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "../api";
+import { ModalDialog } from "./ModalDialog";
 
 export const RELEASES_URL = "https://github.com/orcecso/freeplay/releases/latest";
 
@@ -15,6 +16,7 @@ export type AppUpdateStatus =
   | { state: "error"; message: string };
 
 interface Props {
+  open: boolean;
   status: AppUpdateStatus;
   onCheckAgain: () => void;
   onStatusChange: (next: AppUpdateStatus) => void;
@@ -29,7 +31,7 @@ function formatBytes(bytes: number): string {
   return `${val.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
 }
 
-export function AppUpdaterModal({ status, onCheckAgain, onStatusChange, onClose }: Props) {
+export function AppUpdaterModal({ open, status, onCheckAgain, onStatusChange, onClose }: Props) {
   const [relaunching, setRelaunching] = useState(false);
 
   const handleInstall = async (update: Update) => {
@@ -82,75 +84,71 @@ export function AppUpdaterModal({ status, onCheckAgain, onStatusChange, onClose 
   const isBusy = status.state === "checking" || status.state === "downloading" || relaunching;
 
   return (
-    <div
-      className="modal-backdrop"
-      onClick={() => {
-        if (!isBusy) onClose();
-      }}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      titleId="updater-dialog-title"
+      canDismiss={!isBusy}
+      size="md"
     >
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <h2 style={{ marginTop: 0 }}>FreePlay Updates</h2>
+      <div className="dialog-body">
+        <h1 id="updater-dialog-title" className="dialog-title">
+          FreePlay Updates
+        </h1>
 
         {status.state === "checking" && (
-          <p className="muted">Checking GitHub Releases for a newer version…</p>
+          <p className="muted" style={{ margin: 0 }}>
+            Checking GitHub Releases for a newer build…
+          </p>
         )}
 
         {status.state === "up-to-date" && (
-          <p className="muted">
-            You&apos;re up to date! Running FreePlay <strong>v{status.currentVersion}</strong>.
+          <p className="muted" style={{ margin: 0 }}>
+            FreePlay <code className="mono">v{status.currentVersion}</code> is the latest release.
           </p>
         )}
 
         {status.state === "available" && (
-          <div>
-            <p style={{ marginTop: 0 }}>
-              A new version of FreePlay is available:{" "}
-              <strong>v{status.update.version}</strong>{" "}
-              <span className="muted">(current: v{status.currentVersion})</span>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <p style={{ margin: 0 }}>
+              Release <code className="mono">v{status.update.version}</code> is ready{" "}
+              <span className="muted">(installed: v{status.currentVersion})</span>.
             </p>
-            {status.update.body && (
-              <div className="update-notes">{status.update.body}</div>
-            )}
+            {status.update.body && <div className="update-notes">{status.update.body}</div>}
           </div>
         )}
 
         {status.state === "downloading" && (
-          <div>
-            <p className="muted" style={{ marginBottom: 8 }}>
-              Downloading and installing update…{" "}
+          <div className="progress-wrap">
+            <p className="muted tabular" style={{ margin: 0 }}>
+              Downloading update…{" "}
               {status.total > 0
                 ? `${status.progress}% (${formatBytes(status.downloaded)} / ${formatBytes(status.total)})`
                 : formatBytes(status.downloaded)}
             </p>
-            <div className="progress-wrap">
-              <div className="progress-track">
-                <div className="progress-fill" style={{ width: `${status.progress}%` }} />
-              </div>
+            <div className="progress-track">
+              <div className="progress-fill" style={{ width: `${status.progress}%` }} />
             </div>
           </div>
         )}
 
         {status.state === "installed" && (
-          <p>
-            FreePlay <strong>v{status.version}</strong> has been installed. Restart the app to
-            finish updating.
+          <p style={{ margin: 0 }}>
+            FreePlay <code className="mono">v{status.version}</code> is installed. Restart now to
+            launch the updated binary.
           </p>
         )}
 
         {status.state === "error" && (
-          <div>
-            <p style={{ color: "var(--danger, #ff6b6b)", marginTop: 0 }}>
-              Could not complete update check:
-            </p>
-            <p className="muted" style={{ wordBreak: "break-word" }}>
-              {status.message}
-            </p>
+          <div className="banner error">
+            <strong>Update check failed:</strong> {status.message}
           </div>
         )}
 
-        <div className="row" style={{ justifyContent: "flex-end", marginTop: 18, gap: 8 }}>
+        <div className="row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
           {status.state === "error" && (
             <button
+              type="button"
               className="btn btn-secondary"
               onClick={() => api.openExternalUrl(RELEASES_URL)}
             >
@@ -158,15 +156,19 @@ export function AppUpdaterModal({ status, onCheckAgain, onStatusChange, onClose 
             </button>
           )}
 
-          {(status.state === "up-to-date" || status.state === "error" || status.state === "idle") && (
-            <button className="btn btn-secondary" onClick={onCheckAgain}>
+          {(status.state === "up-to-date" ||
+            status.state === "error" ||
+            status.state === "idle") && (
+            <button type="button" className="btn btn-secondary" onClick={onCheckAgain}>
               Check Again
             </button>
           )}
 
           {status.state === "available" && (
             <button
-              className="btn btn-primary"
+              type="button"
+              className="btn"
+              autoFocus
               onClick={() => handleInstall(status.update)}
             >
               Download &amp; Install
@@ -175,7 +177,9 @@ export function AppUpdaterModal({ status, onCheckAgain, onStatusChange, onClose 
 
           {status.state === "installed" && (
             <button
-              className="btn btn-primary"
+              type="button"
+              className="btn"
+              autoFocus
               disabled={relaunching}
               onClick={handleRelaunch}
             >
@@ -184,12 +188,12 @@ export function AppUpdaterModal({ status, onCheckAgain, onStatusChange, onClose 
           )}
 
           {!isBusy && (
-            <button className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={onClose}>
               Close
             </button>
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
